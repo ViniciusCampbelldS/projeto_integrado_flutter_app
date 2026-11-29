@@ -155,6 +155,13 @@ class PortalApi {
       (jsonDecode(utf8.decode(await _request('portal/conformidade'))) as Map)
           .cast<String, dynamic>();
 
+  Future<List<Map<String, dynamic>>> situacoes({bool todos = false}) async {
+    final result = jsonDecode(
+      utf8.decode(await _request('portal/situacoes-treinamentos?todos=$todos')),
+    ) as List;
+    return result.cast<Map<String, dynamic>>();
+  }
+
   Future<List<Map<String, dynamic>>> adminList(String resource) async {
     final result =
         jsonDecode(utf8.decode(await _request('admin/$resource'))) as List;

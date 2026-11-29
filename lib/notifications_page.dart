@@ -34,13 +34,10 @@ class _NotificationsPageState extends State<NotificationsPage> {
         ? await Future.wait([
             widget.api.adminList('epis'),
             widget.api.adminList('funcionarios'),
-            widget.api.adminList('turmas'),
+            widget.api.situacoes(todos: true),
             widget.api.adminList('cas'),
           ])
-        : await Future.wait([
-            widget.api.list('epis'),
-            widget.api.list('treinamentos'),
-          ]);
+        : await Future.wait([widget.api.list('epis'), widget.api.situacoes()]);
     final List<({String title, String details, int days})> notices = [];
     if (admin) {
       final eligible = results[1]
@@ -69,22 +66,6 @@ class _NotificationsPageState extends State<NotificationsPage> {
           ));
         }
       }
-      for (final t in results[2]) {
-        if (!eligible.contains(t['funcionarioId']) || t['presente'] != true)
-          continue;
-        final validity = t['validadeMeses'] as num?;
-        if (validity == null || validity <= 0) continue;
-        var due = DateTime.tryParse(t['vencimento']?.toString() ?? '');
-        final start = DateTime.tryParse(t['data']?.toString() ?? '');
-        due ??= start?.add(Duration(days: (validity * 30.436875).round()));
-        final d = days(due);
-        if (d != null && d <= 30)
-          notices.add((
-            title: 'Treinamento: ${t['nrNome'] ?? '—'}',
-            details: 'NR ${t['nrNumero'] ?? '—'} • ${t['funcionario'] ?? '—'}',
-            days: d,
-          ));
-      }
     } else {
       for (final e in results[0]) {
         if (e['substituido'] == true) continue;
@@ -96,16 +77,15 @@ class _NotificationsPageState extends State<NotificationsPage> {
             days: d,
           ));
       }
-      for (final t in results[1]) {
-        if (t['presente'] != true) continue;
-        final d = days(t['vencimento']);
-        if (d != null && d <= ((t['diasAviso'] as num?)?.toInt() ?? 30))
-          notices.add((
-            title: 'Treinamento: ${t['nome'] ?? '—'}',
-            details: '${t['nr'] ?? 'NR'}',
-            days: d,
-          ));
-      }
+    }
+    for (final t in results[admin ? 2 : 1]) {
+      if (t['situacao'] == 'em_dia') continue;
+      final d = (t['dias'] as num?)?.toInt();
+      notices.add((
+        title: 'Treinamento: ${t['nome'] ?? '—'}',
+        details: 'NR ${t['numero'] ?? '—'} • ${t['funcionario'] ?? ''}',
+        days: d ?? -999999,
+      ));
     }
     notices.sort((a, b) => a.days.compareTo(b.days));
     return notices;
@@ -144,14 +124,21 @@ class _NotificationsPageState extends State<NotificationsPage> {
             final n = notices[index];
             final expired = n.days < 0;
             return Card(
+              color: expired
+                  ? const Color(0xffffe3e6)
+                  : const Color(0xffffefd9),
               child: ListTile(
                 leading: Icon(
-                  expired ? Icons.error_outline : Icons.warning_amber,
+                  n.title.startsWith('EPI:') ? Icons.shield : Icons.description,
                   color: expired ? Colors.red.shade800 : Colors.orange.shade900,
                 ),
                 title: Text(n.title),
                 subtitle: Text(
-                  '${n.details}\n${expired ? 'Vencido há ${-n.days} dia(s)' : 'Vence em ${n.days} dia(s)'}',
+                  '${n.details}\n${n.days == -999999
+                      ? 'Treinamento não realizado'
+                      : expired
+                      ? 'Vencido há ${-n.days} dia(s)'
+                      : 'Vence em ${n.days} dia(s)'}',
                 ),
                 isThreeLine: true,
               ),

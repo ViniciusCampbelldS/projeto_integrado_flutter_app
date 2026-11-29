@@ -281,26 +281,28 @@ class _EmployeePageState extends State<EmployeePage> {
               onExit: widget.onExit,
             ),
     ),
-    bottomNavigationBar: NavigationBar(
-      selectedIndex: selected,
-      onDestinationSelected: openTab,
-      destinations: const [
-        NavigationDestination(
-          icon: Icon(Icons.home_outlined),
-          selectedIcon: Icon(Icons.home),
-          label: 'Início',
+    drawer: Drawer(
+      child: SafeArea(
+        child: ListView(
+          children: [
+            const DrawerHeader(child: Text('MAR')),
+            for (final item in [
+              (0, 'Início', Icons.home_outlined),
+              (1, 'Meus EPIs', Icons.health_and_safety_outlined),
+              (2, 'Meus Treinamentos', Icons.school_outlined),
+            ])
+              ListTile(
+                leading: Icon(item.$3),
+                title: Text(item.$2),
+                selected: selected == item.$1,
+                onTap: () {
+                  Navigator.pop(context);
+                  openTab(item.$1);
+                },
+              ),
+          ],
         ),
-        NavigationDestination(
-          icon: Icon(Icons.health_and_safety_outlined),
-          selectedIcon: Icon(Icons.health_and_safety),
-          label: 'EPIs',
-        ),
-        NavigationDestination(
-          icon: Icon(Icons.school_outlined),
-          selectedIcon: Icon(Icons.school),
-          label: 'Treinamentos',
-        ),
-      ],
+      ),
     ),
   );
 }
@@ -322,6 +324,8 @@ class EmployeeHome extends StatelessWidget {
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.all(20),
     children: [
+      Image.asset('assets/logo-mar.png', height: 90),
+      const SizedBox(height: 12),
       Text(
         'Olá, $name',
         style: Theme.of(context).textTheme.headlineMedium

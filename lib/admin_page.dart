@@ -5,6 +5,7 @@ import 'api.dart';
 import 'notifications_page.dart';
 import 'compliance_overview.dart';
 import 'admin_dashboard.dart';
+import 'main.dart' show PortalPage;
 
 const _blue = Color(0xff003d6c);
 
@@ -30,6 +31,8 @@ class _AdminPageState extends State<AdminPage> {
     'treinamentos',
     'nrs',
     'funcionarios',
+    'meus-epis',
+    'meus-treinamentos',
   ];
   static const titles = [
     'Início',
@@ -37,6 +40,8 @@ class _AdminPageState extends State<AdminPage> {
     'Treinamentos',
     'NRs',
     'Funcionários',
+    'Meus EPIs',
+    'Meus Treinamentos',
   ];
   int selected = 0;
   bool signingOut = false;
@@ -79,6 +84,8 @@ class _AdminPageState extends State<AdminPage> {
           ? ListView(
               padding: const EdgeInsets.all(20),
               children: [
+                Image.asset('assets/logo-mar.png', height: 90),
+                const SizedBox(height: 12),
                 Text(
                   'Olá, ${widget.name}',
                   style: Theme.of(context).textTheme.headlineMedium
@@ -91,6 +98,14 @@ class _AdminPageState extends State<AdminPage> {
                 const Text('Prevenção hoje e segurança para o amanhã.'),
               ],
             )
+          : selected >= 5
+          ? PortalPage(
+              key: ValueKey(selected),
+              api: widget.api,
+              name: widget.name,
+              training: selected == 6,
+              onExit: widget.onExit,
+            )
           : AdminList(
               key: ValueKey(selected),
               api: widget.api,
@@ -98,28 +113,34 @@ class _AdminPageState extends State<AdminPage> {
               onExit: widget.onExit,
             ),
     ),
-    bottomNavigationBar: NavigationBar(
-      selectedIndex: selected,
-      onDestinationSelected: (value) => setState(() => selected = value),
-      destinations: const [
-        NavigationDestination(icon: Icon(Icons.home_outlined), label: 'Início'),
-        NavigationDestination(
-          icon: Icon(Icons.health_and_safety_outlined),
-          label: 'EPIs',
+    drawer: Drawer(
+      child: SafeArea(
+        child: ListView(
+          children: [
+            const DrawerHeader(child: Text('MAR')),
+            for (var i = 0; i < titles.length; i++)
+              ListTile(
+                leading: Icon(
+                  [
+                    Icons.home_outlined,
+                    Icons.health_and_safety_outlined,
+                    Icons.school_outlined,
+                    Icons.library_books_outlined,
+                    Icons.people_outline,
+                    Icons.shield_outlined,
+                    Icons.school,
+                  ][i],
+                ),
+                title: Text(titles[i]),
+                selected: selected == i,
+                onTap: () {
+                  Navigator.pop(context);
+                  setState(() => selected = i);
+                },
+              ),
+          ],
         ),
-        NavigationDestination(
-          icon: Icon(Icons.school_outlined),
-          label: 'Treinamentos',
-        ),
-        NavigationDestination(
-          icon: Icon(Icons.library_books_outlined),
-          label: 'NRs',
-        ),
-        NavigationDestination(
-          icon: Icon(Icons.people_outline),
-          label: 'Funcionários',
-        ),
-      ],
+      ),
     ),
   );
 }

@@ -37,6 +37,10 @@ class FakeApi extends PortalApi {
   };
 
   @override
+  Future<List<Map<String, dynamic>>> situacoes({bool todos = false}) async =>
+      [];
+
+  @override
   Future<List<Map<String, dynamic>>> adminList(String resource) async =>
       resource == 'cas'
       ? [
@@ -51,26 +55,24 @@ class FakeApi extends PortalApi {
 class FakeNotificationsApi extends FakeApi {
   FakeNotificationsApi() : super('field');
   @override
-  Future<List<Map<String, dynamic>>> list(String path) async =>
-      path == 'treinamentos'
-      ? [
-          {
-            'id': 1,
-            'nome': 'Trabalho em altura',
-            'nr': 'NR-35',
-            'presente': true,
-            'vencimento': '2000-01-01',
-            'diasAviso': 30,
-          },
-          {
-            'id': 2,
-            'nome': 'Sem validade',
-            'nr': 'NR-18',
-            'presente': true,
-            'vencimento': null,
-          },
-        ]
-      : [];
+  Future<List<Map<String, dynamic>>> situacoes({bool todos = false}) async => [
+    {
+      'funcionarioId': 1,
+      'nrId': 1,
+      'nome': 'Trabalho em altura',
+      'numero': 35,
+      'situacao': 'vencido',
+      'dias': -4,
+    },
+    {
+      'funcionarioId': 1,
+      'nrId': 2,
+      'nome': 'Sem validade',
+      'numero': 18,
+      'situacao': 'em_dia',
+      'dias': null,
+    },
+  ];
 }
 
 Future<void> signIn(WidgetTester tester, FakeApi api) async {
@@ -100,10 +102,18 @@ void main() {
 
   testWidgets('administrador acessa o catálogo de NRs', (tester) async {
     await signIn(tester, FakeApi('ADM'));
+    await tester.scrollUntilVisible(
+      find.text('Visão geral de conformidade'),
+      200,
+    );
     expect(find.text('Visão geral de conformidade'), findsOneWidget);
+    await tester.tap(find.byTooltip('Open navigation menu'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('EPIs').last);
     await tester.pumpAndSettle();
     expect(find.text('Gerenciar EPIs'), findsOneWidget);
+    await tester.tap(find.byTooltip('Open navigation menu'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('NRs'));
     await tester.pumpAndSettle();
     expect(find.text('Editar NRs'), findsOneWidget);

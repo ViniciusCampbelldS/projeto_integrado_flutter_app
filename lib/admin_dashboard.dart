@@ -24,6 +24,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
     widget.api.adminList('funcionarios'),
     widget.api.adminList('turmas'),
     widget.api.adminList('cas'),
+    widget.api.situacoes(todos: true),
   ]);
 
   int? days(Object? value) {
@@ -49,7 +50,12 @@ class _AdminDashboardState extends State<AdminDashboard> {
         return Column(
           children: [
             const Text('Não foi possível carregar os indicadores.'),
-            TextButton(
+            OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                backgroundColor: const Color(0xff3f95d0),
+                foregroundColor: Colors.white,
+                side: const BorderSide(color: Color(0xff26659c)),
+              ),
               onPressed: () => setState(() {
                 future = load();
               }),
@@ -82,28 +88,8 @@ class _AdminDashboardState extends State<AdminDashboard> {
         return d != null && d >= 0 && d <= (warnings[e['ca'].toString()] ?? 30);
       }).toList();
       final allClasses = data[2];
-      final trained = allClasses
-          .where(
-            (t) =>
-                eligible.contains(t['funcionarioId']) && t['presente'] == true,
-          )
-          .toList();
-      int? trainingDays(Map<String, dynamic> t) {
-        final validity = t['validadeMeses'] as num?;
-        if (validity == null || validity <= 0) return null;
-        var due = DateTime.tryParse(t['vencimento']?.toString() ?? '');
-        final date = DateTime.tryParse(t['data']?.toString() ?? '');
-        due ??= date?.add(Duration(days: (validity * 30.436875).round()));
-        return days(due);
-      }
-
-      final late = trained
-          .where((t) => (trainingDays(t) ?? 999999) < 0)
-          .toList();
-      final soon = trained.where((t) {
-        final d = trainingDays(t);
-        return d != null && d >= 0 && d <= 30;
-      }).toList();
+      final late = data[4].where((t) => t['situacao'] == 'vencido').toList();
+      final soon = data[4].where((t) => t['situacao'] == 'proximo').toList();
       final today = DateTime.now();
       final start = DateTime(today.year, today.month, today.day);
       final scheduled = allClasses
@@ -154,13 +140,31 @@ class _AdminDashboardState extends State<AdminDashboard> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(metric.$1),
-                          Text(
-                            '${metric.$2}',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 22,
-                              color: Color(0xff003d6c),
-                            ),
+                          Row(
+                            children: [
+                              Icon(
+                                [
+                                  Icons.security,
+                                  Icons.check_circle_outline,
+                                  Icons.schedule,
+                                  Icons.error_outline,
+                                  Icons.school,
+                                  Icons.event,
+                                  Icons.schedule,
+                                  Icons.error_outline,
+                                ][metrics.indexOf(metric)],
+                                color: const Color(0xff26659b),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                '${metric.$2}',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 22,
+                                  color: Color(0xff003d6c),
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
@@ -169,7 +173,12 @@ class _AdminDashboardState extends State<AdminDashboard> {
                 ),
             ],
           ),
-          TextButton(
+          OutlinedButton(
+            style: OutlinedButton.styleFrom(
+              backgroundColor: const Color(0xff3f95d0),
+              foregroundColor: Colors.white,
+              side: const BorderSide(color: Color(0xff26659c)),
+            ),
             onPressed: () => setState(() {
               episOpen = !episOpen;
             }),
@@ -185,11 +194,24 @@ class _AdminDashboardState extends State<AdminDashboard> {
             if (epiLate.isEmpty && epiSoon.isEmpty)
               const Text('Nenhum EPI precisa de atenção.'),
             for (final e in [...epiLate, ...epiSoon])
-              Text(
-                '${e['nome'] ?? 'EPI'} • CA ${e['ca']} • ${(e['funcionarios'] as List? ?? []).map((p) => p is Map ? p['nome'] ?? '' : '').join(', ')} • ${when(days(e['vencimento'])!)}',
+              Card(
+                color: (days(e['vencimento']) ?? 0) < 0
+                    ? const Color(0xffffe3e6)
+                    : const Color(0xffffefd9),
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Text(
+                    '${e['nome'] ?? 'EPI'} • CA ${e['ca']} • ${(e['funcionarios'] as List? ?? []).map((p) => p is Map ? p['nome'] ?? '' : '').join(', ')} • ${when(days(e['vencimento'])!)}',
+                  ),
+                ),
               ),
           ],
-          TextButton(
+          OutlinedButton(
+            style: OutlinedButton.styleFrom(
+              backgroundColor: const Color(0xff3f95d0),
+              foregroundColor: Colors.white,
+              side: const BorderSide(color: Color(0xff26659c)),
+            ),
             onPressed: () => setState(() {
               treinosOpen = !treinosOpen;
             }),
@@ -205,8 +227,16 @@ class _AdminDashboardState extends State<AdminDashboard> {
             if (late.isEmpty && soon.isEmpty)
               const Text('Nenhum treinamento precisa de atenção.'),
             for (final t in [...late, ...soon])
-              Text(
-                '${t['nrNome'] ?? 'Treinamento'} • NR ${t['nrNumero'] ?? '—'} • ${t['funcionario'] ?? '—'} • ${when(trainingDays(t)!)}',
+              Card(
+                color: t['situacao'] == 'vencido'
+                    ? const Color(0xffffe3e6)
+                    : const Color(0xffffefd9),
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Text(
+                    '${t['nome'] ?? 'Treinamento'} • NR ${t['numero'] ?? '—'} • ${t['funcionario'] ?? '—'} • ${t['dias'] == null ? 'Treinamento não realizado' : when((t['dias'] as num).toInt())}',
+                  ),
+                ),
               ),
           ],
           const SizedBox(height: 16),
