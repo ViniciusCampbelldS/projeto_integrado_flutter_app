@@ -5,6 +5,8 @@ import 'api.dart';
 import 'notifications_page.dart';
 import 'compliance_overview.dart';
 import 'admin_dashboard.dart';
+import 'employee_selection.dart';
+import 'turma_edit_page.dart';
 import 'main.dart' show PortalPage;
 
 const _blue = Color(0xff003d6c);
@@ -111,6 +113,7 @@ class _AdminPageState extends State<AdminPage> {
               api: widget.api,
               resource: resources[selected],
               onExit: widget.onExit,
+              onNavigate: (index) => setState(() => selected = index),
             ),
     ),
     drawer: Drawer(
@@ -151,10 +154,12 @@ class AdminList extends StatefulWidget {
     required this.api,
     required this.resource,
     required this.onExit,
+    this.onNavigate,
   });
   final PortalApi api;
   final String resource;
   final VoidCallback onExit;
+  final ValueChanged<int>? onNavigate;
 
   @override
   State<AdminList> createState() => _AdminListState();
@@ -268,23 +273,41 @@ class _AdminListState extends State<AdminList> {
     }
   }
 
-  Future<void> presence(Map<String, dynamic> item, bool value) async {
+  Future<void> abrirTurma(
+    Map<String, dynamic> item,
+    List<Map<String, dynamic>> todos,
+  ) async {
+    setState(() => busy = true);
     try {
-      await widget.api.adminPresence(
-        (item['id'] as num).toInt(),
-        (item['funcionarioId'] as num).toInt(),
-        value,
-      );
-      if (mounted) refresh();
-    } on PortalError catch (error) {
+      final dados = await Future.wait([
+        widget.api.adminList('nrs'),
+        widget.api.adminList('funcionarios'),
+      ]);
       if (!mounted) return;
-      if (error.status == 401) {
-        widget.onExit();
-        return;
-      }
-      showMessage('Não foi possível salvar a presença.');
+      setState(() => busy = false);
+      final salvo = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          builder: (_) => TurmaEditPage(
+            api: widget.api,
+            turma: item,
+            participantes: todos.where((p) => p['id'] == item['id']).toList(),
+            nrs: dados[0],
+            people: dados[1],
+            onNavigate: widget.onNavigate == null
+                ? null
+                : (index) {
+                    Navigator.of(context).pop();
+                    widget.onNavigate!(index);
+                  },
+          ),
+        ),
+      );
+      if (salvo == true && mounted) refresh();
     } catch (_) {
-      if (mounted) showMessage('Não foi possível salvar a presença.');
+      if (mounted) {
+        setState(() => busy = false);
+        showMessage('Não foi possível carregar a turma.');
+      }
     }
   }
 
@@ -379,14 +402,20 @@ class _AdminListState extends State<AdminList> {
         });
       }
       final items = snapshot.data ?? [];
-      final filtered = items
-          .where(
-            (item) => item.values.any(
-              (value) =>
-                  value.toString().toLowerCase().contains(search.toLowerCase()),
-            ),
-          )
-          .toList();
+      final filtered = <Map<String, dynamic>>[];
+      final vistos = <Object?>{};
+      for (final item in items) {
+        final campos = widget.resource == 'treinamentos'
+            ? [item['id'], item['nrNome'], item['nrNumero'], item['data']]
+            : item.values;
+        if (!campos.any(
+          (v) => v.toString().toLowerCase().contains(search.toLowerCase()),
+        ))
+          continue;
+        if (widget.resource == 'treinamentos' && !vistos.add(item['id']))
+          continue;
+        filtered.add(item);
+      }
       return RefreshIndicator(
         onRefresh: () async {
           refresh();
@@ -489,7 +518,20 @@ class _AdminListState extends State<AdminList> {
               for (final item in filtered)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 10),
-                  child: card(item),
+                  child: widget.resource == 'treinamentos'
+                      ? Card(
+                          child: ListTile(
+                            title: Text(
+                              item['nrNome']?.toString() ?? 'Treinamento',
+                            ),
+                            subtitle: Text(
+                              'Turma #${item['id']} • ${item['data']} • ${item['horario']}',
+                            ),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: busy ? null : () => abrirTurma(item, items),
+                          ),
+                        )
+                      : card(item),
                 ),
           ],
         ),
@@ -526,22 +568,7 @@ class _AdminListState extends State<AdminList> {
             ),
             const SizedBox(height: 6),
             Text(detail),
-            if (isTraining)
-              TextButton.icon(
-                onPressed: () => edit(item),
-                icon: const Icon(Icons.edit_outlined),
-                label: const Text('Editar turma'),
-              ),
-            if (isTraining && item['funcionarioId'] != null)
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Presente'),
-                value: item['presente'] == true,
-                onChanged: (value) {
-                  if (value != null) presence(item, value);
-                },
-              )
-            else if (!isTraining)
+            if (!isTraining)
               Wrap(
                 spacing: 8,
                 children: [
@@ -762,6 +789,21 @@ class _AdminFormState extends State<AdminForm> {
           erroCas = true;
         });
     }
+  }
+
+  Future<void> selecionarFuncionarios() async {
+    final ids = await Navigator.of(context).push<Set<int>>(
+      MaterialPageRoute(
+        builder: (_) =>
+            EmployeeSelectionPage(people: widget.people, selected: peopleIds),
+      ),
+    );
+    if (ids != null && mounted)
+      setState(() {
+        peopleIds
+          ..clear()
+          ..addAll(ids);
+      });
   }
 
   Future<void> selecionarFicha() async {
@@ -1107,31 +1149,14 @@ class _AdminFormState extends State<AdminForm> {
                   const SizedBox(height: 12),
                   textField('data', 'Data', date: true),
                   textField('horario', 'Horário (HH:MM)'),
-                  if (!editing) const Text('Participantes'),
-                  if (editing)
-                    const Text(
-                      'Os participantes e as presenças são preservados.',
-                    ),
                   if (!editing)
-                    for (final f in widget.people.where(
-                      (f) => f['status'] == 'At' || f['status'] == 'Af',
-                    ))
-                      CheckboxListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(f['nome'].toString()),
-                        value: peopleIds.contains((f['id'] as num).toInt()),
-                        onChanged: busy
-                            ? null
-                            : (v) => setState(() {
-                                final id = (f['id'] as num).toInt();
-                                if (v == true) {
-                                  peopleIds.add(id);
-                                } else {
-                                  peopleIds.remove(id);
-                                }
-                              }),
+                    TextButton.icon(
+                      onPressed: busy ? null : selecionarFuncionarios,
+                      icon: const Icon(Icons.person_add_alt_1),
+                      label: Text(
+                        'Adicionar funcionários (${peopleIds.length})',
                       ),
+                    ),
                 ],
                 if (widget.resource == 'entregas') ...[
                   textField('data', 'Data da entrega', date: true),

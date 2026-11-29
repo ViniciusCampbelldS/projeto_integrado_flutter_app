@@ -211,6 +211,14 @@ class PortalApi {
     await _request('admin/epis/$id/$operation', method: 'POST', body: data);
   }
 
+  Future<void> salvarTurma(int id, Map<String, dynamic> dados) async {
+    await _request(
+      'admin/turmas/$id/participantes',
+      method: 'PUT',
+      body: dados,
+    );
+  }
+
   Future<void> adminPresence(
     int turmaId,
     int funcionarioId,
