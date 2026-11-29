@@ -98,13 +98,25 @@ class PortalApi {
         ),
       ) as Map;
       token = login['access_token'] as String;
-      if ((login['permissoes'] == 'field' || login['permissoes'] == 'ADM') &&
+      if (([
+            'field',
+            'rh',
+            'gerencia',
+            'tst',
+            'ADM',
+          ].contains(login['permissoes'])) &&
           login['nome'] is String) {
         role = login['permissoes'] as String;
         return login['nome'] as String;
       }
       final user = jsonDecode(utf8.decode(await _request('auth/me'))) as Map;
-      if (user['permissoes'] != 'field' && user['permissoes'] != 'ADM')
+      if (![
+        'field',
+        'rh',
+        'gerencia',
+        'tst',
+        'ADM',
+      ].contains(user['permissoes']))
         throw const PortalError(403);
       role = user['permissoes'] as String;
       return user['nome'] as String;
@@ -138,6 +150,10 @@ class PortalApi {
         jsonDecode(utf8.decode(await _request('portal/$path'))) as List;
     return result.cast<Map<String, dynamic>>();
   }
+
+  Future<Map<String, dynamic>> conformidade() async =>
+      (jsonDecode(utf8.decode(await _request('portal/conformidade'))) as Map)
+          .cast<String, dynamic>();
 
   Future<List<Map<String, dynamic>>> adminList(String resource) async {
     final result =

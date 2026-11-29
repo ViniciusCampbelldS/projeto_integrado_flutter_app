@@ -1,9 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart' show kReleaseMode;
 
 import 'api.dart';
+import 'notifications_page.dart';
 import 'admin_page.dart';
 import 'recovery_dialog.dart';
+import 'compliance_overview.dart';
 
 const blue = Color(0xff003d6c);
 const orange = Color(0xffe27425);
@@ -15,7 +18,9 @@ void main() {
   WidgetsFlutterBinding.ensureInitialized();
   const url = String.fromEnvironment(
     'MAR_API_URL',
-    defaultValue: 'http://10.0.2.2:8080/api/',
+    defaultValue: kReleaseMode
+        ? 'https://tst-app-backend.onrender.com/api/'
+        : 'http://10.0.2.2:8080/api/',
   );
   runApp(MarApp(api: PortalApi(Uri.parse(url.endsWith('/') ? url : '$url/'))));
 }
@@ -53,7 +58,7 @@ class _MarAppState extends State<MarApp> {
             api: widget.api,
             onLogin: (value) => setState(() => name = value),
           )
-        : widget.api.role == 'ADM'
+        : ['ADM', 'tst'].contains(widget.api.role)
         ? AdminPage(api: widget.api, name: name!, onExit: endSession)
         : EmployeePage(api: widget.api, name: name!, onExit: endSession),
   );
@@ -240,6 +245,15 @@ class _EmployeePageState extends State<EmployeePage> {
       foregroundColor: Colors.white,
       actions: [
         IconButton(
+          tooltip: 'Notificações',
+          icon: const Icon(Icons.notifications_outlined),
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => NotificationsPage(api: widget.api),
+            ),
+          ),
+        ),
+        IconButton(
           tooltip: 'Sair',
           icon: const Icon(Icons.logout),
           onPressed: signingOut
@@ -258,7 +272,7 @@ class _EmployeePageState extends State<EmployeePage> {
     ),
     body: SafeArea(
       child: selected == 0
-          ? EmployeeHome(name: widget.name, onOpen: openTab)
+          ? EmployeeHome(api: widget.api, name: widget.name, onOpen: openTab)
           : PortalPage(
               key: ValueKey(selected),
               api: widget.api,
@@ -292,7 +306,14 @@ class _EmployeePageState extends State<EmployeePage> {
 }
 
 class EmployeeHome extends StatelessWidget {
-  const EmployeeHome({super.key, required this.name, required this.onOpen});
+  const EmployeeHome({
+    super.key,
+    required this.api,
+    required this.name,
+    required this.onOpen,
+  });
+
+  final PortalApi api;
 
   final String name;
   final ValueChanged<int> onOpen;
@@ -306,6 +327,8 @@ class EmployeeHome extends StatelessWidget {
         style: Theme.of(context).textTheme.headlineMedium
             ?.copyWith(color: blue, fontWeight: FontWeight.bold),
       ),
+      const SizedBox(height: 20),
+      ComplianceOverview(api: api),
       const SizedBox(height: 20),
       shortcut(
         title: 'Meus EPIs',
@@ -321,6 +344,11 @@ class EmployeeHome extends StatelessWidget {
         icon: Icons.school_outlined,
         color: orange,
         tab: 2,
+      ),
+      const SizedBox(height: 20),
+      const Text(
+        'Prevenção hoje e segurança para o amanhã.',
+        style: TextStyle(color: blue, fontWeight: FontWeight.bold),
       ),
     ],
   );
@@ -631,7 +659,7 @@ String dateLabel(Object? value) {
 (String, Color) trainingStatus(Map<String, dynamic> item) {
   if (item['presente'] != true) return ('Não realizado', Colors.blueGrey);
   final due = DateTime.tryParse(item['vencimento']?.toString() ?? '');
-  if (due == null) return ('Sem vencimento informado', Colors.blueGrey);
+  if (due == null) return ('Em dia', Colors.green.shade800);
   final today = DateTime.now();
   final days = DateTime.utc(
     due.year,
@@ -641,7 +669,7 @@ String dateLabel(Object? value) {
   if (days < 0) return ('Vencido', Colors.red.shade800);
   if (days <= (item['diasAviso'] as num? ?? 30))
     return ('Próximo do vencimento', Colors.brown);
-  return ('Ativo', Colors.green.shade800);
+  return ('Em dia', Colors.green.shade800);
 }
 
 class Panel extends StatelessWidget {

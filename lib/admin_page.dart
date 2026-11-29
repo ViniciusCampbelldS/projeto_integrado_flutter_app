@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
-
 import 'api.dart';
+import 'notifications_page.dart';
+import 'compliance_overview.dart';
+import 'admin_dashboard.dart';
 
 const _blue = Color(0xff003d6c);
 
@@ -22,8 +24,20 @@ class AdminPage extends StatefulWidget {
 }
 
 class _AdminPageState extends State<AdminPage> {
-  static const resources = ['epis', 'treinamentos', 'nrs', 'funcionarios'];
-  static const titles = ['EPIs', 'Treinamentos', 'NRs', 'Funcionários'];
+  static const resources = [
+    'inicio',
+    'epis',
+    'treinamentos',
+    'nrs',
+    'funcionarios',
+  ];
+  static const titles = [
+    'Início',
+    'EPIs',
+    'Treinamentos',
+    'NRs',
+    'Funcionários',
+  ];
   int selected = 0;
   bool signingOut = false;
 
@@ -34,6 +48,15 @@ class _AdminPageState extends State<AdminPage> {
       backgroundColor: _blue,
       foregroundColor: Colors.white,
       actions: [
+        IconButton(
+          tooltip: 'Notificações',
+          icon: const Icon(Icons.notifications_outlined),
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => NotificationsPage(api: widget.api),
+            ),
+          ),
+        ),
         IconButton(
           tooltip: 'Sair',
           icon: const Icon(Icons.logout),
@@ -52,17 +75,34 @@ class _AdminPageState extends State<AdminPage> {
       ],
     ),
     body: SafeArea(
-      child: AdminList(
-        key: ValueKey(selected),
-        api: widget.api,
-        resource: resources[selected],
-        onExit: widget.onExit,
-      ),
+      child: selected == 0
+          ? ListView(
+              padding: const EdgeInsets.all(20),
+              children: [
+                Text(
+                  'Olá, ${widget.name}',
+                  style: Theme.of(context).textTheme.headlineMedium
+                      ?.copyWith(color: _blue, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 20),
+                AdminDashboard(api: widget.api),
+                ComplianceOverview(api: widget.api),
+                const SizedBox(height: 20),
+                const Text('Prevenção hoje e segurança para o amanhã.'),
+              ],
+            )
+          : AdminList(
+              key: ValueKey(selected),
+              api: widget.api,
+              resource: resources[selected],
+              onExit: widget.onExit,
+            ),
     ),
     bottomNavigationBar: NavigationBar(
       selectedIndex: selected,
       onDestinationSelected: (value) => setState(() => selected = value),
       destinations: const [
+        NavigationDestination(icon: Icon(Icons.home_outlined), label: 'Início'),
         NavigationDestination(
           icon: Icon(Icons.health_and_safety_outlined),
           label: 'EPIs',
@@ -109,6 +149,7 @@ class _AdminListState extends State<AdminList> {
   String get title => switch (widget.resource) {
     'epis' => 'Gerenciar EPIs',
     'nrs' => 'Editar NRs',
+    'cas' => 'Configurar aviso prévio',
     'funcionarios' => 'Gerenciar funcionários',
     _ => 'Gerenciar treinamentos',
   };
@@ -304,113 +345,136 @@ class _AdminListState extends State<AdminList> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      FutureBuilder<List<Map<String, dynamic>>>(
-        future: future,
-        builder: (context, snapshot) {
-          if (snapshot.hasError &&
-              snapshot.error is PortalError &&
-              (snapshot.error as PortalError).status == 401) {
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted) widget.onExit();
-            });
-          }
-          final items = snapshot.data ?? [];
-          final filtered = items
-              .where(
-                (item) => item.values.any(
-                  (value) => value.toString().toLowerCase().contains(
-                    search.toLowerCase(),
+  Widget build(
+    BuildContext context,
+  ) => FutureBuilder<List<Map<String, dynamic>>>(
+    future: future,
+    builder: (context, snapshot) {
+      if (snapshot.hasError &&
+          snapshot.error is PortalError &&
+          (snapshot.error as PortalError).status == 401) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) widget.onExit();
+        });
+      }
+      final items = snapshot.data ?? [];
+      final filtered = items
+          .where(
+            (item) => item.values.any(
+              (value) =>
+                  value.toString().toLowerCase().contains(search.toLowerCase()),
+            ),
+          )
+          .toList();
+      return RefreshIndicator(
+        onRefresh: () async {
+          refresh();
+          try {
+            await future;
+          } catch (_) {}
+        },
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(18),
+          children: [
+            Text(
+              title,
+              style: Theme.of(context).textTheme.headlineSmall
+                  ?.copyWith(color: _blue, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              widget.resource == 'treinamentos'
+                  ? 'Consulte as turmas, marque presenças e cadastre novas turmas.'
+                  : 'Consulte e atualize os registros cadastrados.',
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              decoration: const InputDecoration(
+                labelText: 'Pesquisar',
+                prefixIcon: Icon(Icons.search),
+              ),
+              onChanged: (value) => setState(() => search = value),
+            ),
+            const SizedBox(height: 12),
+            if (widget.resource != 'cas' &&
+                (widget.resource != 'funcionarios' || widget.api.role == 'ADM'))
+              Align(
+                alignment: Alignment.centerLeft,
+                child: FilledButton.icon(
+                  onPressed: busy ? null : () => edit(),
+                  icon: const Icon(Icons.add),
+                  label: Text(
+                    widget.resource == 'treinamentos'
+                        ? 'Nova turma'
+                        : 'Adicionar',
                   ),
+                ),
+              ),
+            if (widget.resource == 'epis')
+              TextButton.icon(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => Scaffold(
+                      appBar: AppBar(
+                        title: const Text('Configurar aviso prévio'),
+                      ),
+                      body: SafeArea(
+                        child: AdminList(
+                          api: widget.api,
+                          resource: 'cas',
+                          onExit: widget.onExit,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                icon: const Icon(Icons.notifications_outlined),
+                label: const Text('Configurar aviso prévio'),
+              ),
+            if (widget.resource == 'epis')
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: busy ? null : delivery,
+                  icon: const Icon(Icons.assignment_turned_in_outlined),
+                  label: const Text('Registrar entrega'),
+                ),
+              ),
+            const SizedBox(height: 12),
+            if (snapshot.connectionState != ConnectionState.done || busy)
+              const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(20),
+                  child: CircularProgressIndicator(),
                 ),
               )
-              .toList();
-          return RefreshIndicator(
-            onRefresh: () async {
-              refresh();
-              try {
-                await future;
-              } catch (_) {}
-            },
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(18),
-              children: [
-                Text(
-                  title,
-                  style: Theme.of(context).textTheme.headlineSmall
-                      ?.copyWith(color: _blue, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  widget.resource == 'treinamentos'
-                      ? 'Consulte as turmas, marque presenças e cadastre novas turmas.'
-                      : 'Consulte e atualize os registros cadastrados.',
-                ),
-                const SizedBox(height: 16),
-                TextField(
-                  decoration: const InputDecoration(
-                    labelText: 'Pesquisar',
-                    prefixIcon: Icon(Icons.search),
+            else if (snapshot.hasError)
+              Column(
+                children: [
+                  const Text('Não foi possível carregar os dados.'),
+                  TextButton(
+                    onPressed: refresh,
+                    child: const Text('Tentar novamente'),
                   ),
-                  onChanged: (value) => setState(() => search = value),
+                ],
+              )
+            else if (filtered.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(20),
+                child: Text('Nenhum registro encontrado.'),
+              )
+            else
+              for (final item in filtered)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: card(item),
                 ),
-                const SizedBox(height: 12),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: FilledButton.icon(
-                    onPressed: busy ? null : () => edit(),
-                    icon: const Icon(Icons.add),
-                    label: Text(
-                      widget.resource == 'treinamentos'
-                          ? 'Nova turma'
-                          : 'Adicionar',
-                    ),
-                  ),
-                ),
-                if (widget.resource == 'epis')
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: busy ? null : delivery,
-                      icon: const Icon(Icons.assignment_turned_in_outlined),
-                      label: const Text('Registrar entrega'),
-                    ),
-                  ),
-                const SizedBox(height: 12),
-                if (snapshot.connectionState != ConnectionState.done || busy)
-                  const Center(
-                    child: Padding(
-                      padding: EdgeInsets.all(20),
-                      child: CircularProgressIndicator(),
-                    ),
-                  )
-                else if (snapshot.hasError)
-                  Column(
-                    children: [
-                      const Text('Não foi possível carregar os dados.'),
-                      TextButton(
-                        onPressed: refresh,
-                        child: const Text('Tentar novamente'),
-                      ),
-                    ],
-                  )
-                else if (filtered.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.all(20),
-                    child: Text('Nenhum registro encontrado.'),
-                  )
-                else
-                  for (final item in filtered)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: card(item),
-                    ),
-              ],
-            ),
-          );
-        },
+          ],
+        ),
       );
+    },
+  );
 
   Widget card(Map<String, dynamic> item) {
     final isTraining = widget.resource == 'treinamentos';
@@ -421,9 +485,10 @@ class _AdminListState extends State<AdminList> {
       'epis' =>
         'CA ${item['ca']} • Lote ${item['lote']} • Validade ${item['vencimento']}',
       'nrs' =>
-        'NR ${item['id']} • Validade: ${item['validadeMeses'] ?? 'não informada'} meses',
+        'NR ${item['numero']} • Validade: ${item['validadeMeses'] == null ? 'sem vencimento' : '${item['validadeMeses']} meses'}',
       'funcionarios' =>
         '${item['cargo'] ?? ''} • ${item['setor'] ?? ''} • ${item['status'] ?? ''}',
+      'cas' => 'CA ${item['ca']} • ${item['diasAviso']} dias de aviso',
       _ =>
         'Turma #${item['id']} • ${item['data']} • ${item['funcionario'] ?? ''}',
     };
@@ -459,12 +524,15 @@ class _AdminListState extends State<AdminList> {
               Wrap(
                 spacing: 8,
                 children: [
-                  TextButton.icon(
-                    onPressed: () => edit(item),
-                    icon: const Icon(Icons.edit_outlined),
-                    label: const Text('Editar'),
-                  ),
-                  if (widget.resource == 'funcionarios')
+                  if (widget.resource != 'funcionarios' ||
+                      widget.api.role == 'ADM')
+                    TextButton.icon(
+                      onPressed: () => edit(item),
+                      icon: const Icon(Icons.edit_outlined),
+                      label: const Text('Editar'),
+                    ),
+                  if (widget.resource == 'funcionarios' &&
+                      widget.api.role == 'ADM')
                     TextButton.icon(
                       onPressed: () => showDialog<void>(
                         context: context,
@@ -632,6 +700,48 @@ class _AdminFormState extends State<AdminForm> {
   bool busy = false;
   String? error;
   bool get editing => widget.item != null;
+  List<Map<String, dynamic>> cas = [];
+  bool carregandoCas = false;
+  bool erroCas = false;
+  bool nomeAssociadoAoCa = false;
+  bool get caExistente =>
+      cas.any((c) => c['ca'] == int.tryParse(fields['ca']!.text.trim()));
+
+  void atualizarCa() {
+    final ca = int.tryParse(fields['ca']!.text.trim());
+    final encontrados = cas.where((c) => c['ca'] == ca);
+    setState(() {
+      if (encontrados.isNotEmpty) {
+        fields['nome']!.text = encontrados.first['nome']?.toString() ?? '';
+        nomeAssociadoAoCa = true;
+      } else if (nomeAssociadoAoCa) {
+        fields['nome']!.clear();
+        nomeAssociadoAoCa = false;
+      }
+    });
+  }
+
+  Future<void> carregarCas() async {
+    setState(() {
+      carregandoCas = true;
+      erroCas = false;
+    });
+    try {
+      final resultado = await widget.api.adminList('cas');
+      if (!mounted) return;
+      setState(() {
+        cas = resultado;
+        carregandoCas = false;
+      });
+      atualizarCa();
+    } catch (_) {
+      if (mounted)
+        setState(() {
+          carregandoCas = false;
+          erroCas = true;
+        });
+    }
+  }
 
   Future<void> selecionarFicha() async {
     try {
@@ -662,6 +772,8 @@ class _AdminFormState extends State<AdminForm> {
     final i = widget.item ?? {};
     for (final name in [
       'id',
+      'numero',
+      'diasAviso',
       'nome',
       'ca',
       'lote',
@@ -675,6 +787,10 @@ class _AdminFormState extends State<AdminForm> {
       'horario',
     ]) {
       fields[name] = TextEditingController(text: i[name]?.toString() ?? '');
+    }
+    if (widget.resource == 'epis') {
+      fields['ca']!.addListener(atualizarCa);
+      carregarCas();
     }
     status = (i['status'] ?? 'At').toString();
     role = (i['permissoes'] ?? 'field').toString();
@@ -732,7 +848,10 @@ class _AdminFormState extends State<AdminForm> {
   );
 
   Future<void> save() async {
-    if (busy || !key.currentState!.validate()) return;
+    if (busy ||
+        (widget.resource == 'epis' && (carregandoCas || erroCas)) ||
+        !key.currentState!.validate())
+      return;
     final f = (String name) => fields[name]!.text.trim();
     final Map<String, dynamic> data;
     if (widget.resource == 'epis') {
@@ -752,7 +871,7 @@ class _AdminFormState extends State<AdminForm> {
         return;
       }
     } else if (widget.resource == 'nrs') {
-      final n = int.tryParse(f('id'));
+      final n = int.tryParse(f('numero'));
       final validity = f('validadeMeses').isEmpty
           ? null
           : double.tryParse(f('validadeMeses').replaceAll(',', '.'));
@@ -760,7 +879,15 @@ class _AdminFormState extends State<AdminForm> {
         setState(() => error = 'Confira o número e a validade da NR.');
         return;
       }
-      data = {'id': n, 'nome': f('nome'), 'validadeMeses': validity};
+      data = {'numero': n, 'nome': f('nome'), 'validadeMeses': validity};
+    } else if (widget.resource == 'cas') {
+      final ca = int.tryParse(f('ca'));
+      final dias = int.tryParse(f('diasAviso'));
+      if (ca == null || ca <= 0 || dias == null || dias <= 0) {
+        setState(() => error = 'Confira o CA e os dias de aviso.');
+        return;
+      }
+      data = {'ca': ca, 'nome': f('nome'), 'diasAviso': dias};
     } else if (widget.resource == 'funcionarios') {
       final cpf = f('cpf').replaceAll(RegExp(r'\D'), '');
       if (cpf.length != 11) {
@@ -847,18 +974,32 @@ class _AdminFormState extends State<AdminForm> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (widget.resource == 'epis') ...[
-                  textField('nome', 'Nome do EPI'),
                   textField('ca', 'CA', number: true),
+                  if (carregandoCas) const Text('Consultando CAs...'),
+                  if (erroCas)
+                    TextButton(
+                      onPressed: carregarCas,
+                      child: const Text(
+                        'Não foi possível consultar os CAs. Tentar novamente',
+                      ),
+                    ),
+                  textField(
+                    'nome',
+                    'Nome do EPI',
+                    enabled: !caExistente && !carregandoCas && !erroCas,
+                  ),
+                  if (caExistente)
+                    const Text('Nome preenchido pelo CA cadastrado.'),
                   textField('lote', 'Lote'),
                   textField('vencimento', 'Validade', date: true),
                 ],
+                if (widget.resource == 'cas') ...[
+                  textField('ca', 'CA', number: true, enabled: false),
+                  textField('nome', 'Nome do EPI'),
+                  textField('diasAviso', 'Dias de aviso', number: true),
+                ],
                 if (widget.resource == 'nrs') ...[
-                  textField(
-                    'id',
-                    'Número da NR',
-                    number: true,
-                    enabled: !editing,
-                  ),
+                  textField('numero', 'Número da NR', number: true),
                   textField('nome', 'Nome da NR'),
                   textField(
                     'validadeMeses',
