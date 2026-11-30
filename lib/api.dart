@@ -184,6 +184,37 @@ class PortalApi {
     );
   }
 
+  Future<List<int>> nrFuncionarios(int id) async {
+    final data = jsonDecode(
+      utf8.decode(await _request('admin/nrs/$id/funcionarios')),
+    ) as List;
+    return data.map((e) => (e as num).toInt()).toList();
+  }
+
+  Future<void> salvarNrFuncionarios(
+    int id,
+    List<int> funcionarios,
+    List<int> original,
+  ) async {
+    await _request(
+      'admin/nrs/$id/funcionarios',
+      method: 'PUT',
+      body: {'funcionarios': funcionarios, 'original': original},
+    );
+  }
+
+  Future<void> alterarSituacao(int id, String status) async {
+    await _request(
+      'admin/funcionarios/$id/situacao',
+      method: 'PATCH',
+      body: {'status': status},
+    );
+  }
+
+  Future<void> excluirFuncionario(int id) async {
+    await _request('admin/funcionarios/$id', method: 'DELETE');
+  }
+
   Future<void> adminDeleteNr(int id) async {
     await _request('admin/nrs/$id', method: 'DELETE');
   }

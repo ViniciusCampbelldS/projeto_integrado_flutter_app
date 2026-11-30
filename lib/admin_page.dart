@@ -1,3 +1,5 @@
+import 'employee_management_dialogs.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
@@ -235,6 +237,40 @@ class _AdminListState extends State<AdminList> {
   void showMessage(String value) =>
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(value)));
+
+  Future<void> abrirSituacao(Map<String, dynamic> item) async {
+    final result = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => EmployeeStatusDialog(api: widget.api, employee: item),
+    );
+    if (result == true && mounted) refresh();
+  }
+
+  Future<void> abrirFuncionariosNr(Map<String, dynamic> nr) async {
+    setState(() => busy = true);
+    try {
+      final ids = await widget.api.nrFuncionarios((nr['id'] as num).toInt());
+      final people = await widget.api.adminList('funcionarios');
+      if (!mounted) return;
+      setState(() => busy = false);
+      await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => NrEmployeesDialog(
+          api: widget.api,
+          nr: nr,
+          people: people,
+          original: ids,
+        ),
+      );
+    } catch (_) {
+      if (mounted) {
+        setState(() => busy = false);
+        showMessage('Não foi possível carregar os funcionários.');
+      }
+    }
+  }
 
   Future<void> deleteNr(Map<String, dynamic> item) async {
     final confirmed = await showDialog<bool>(
@@ -590,6 +626,19 @@ class _AdminListState extends State<AdminList> {
                       ),
                       icon: const Icon(Icons.lock_outline),
                       label: const Text('Definir senha'),
+                    ),
+                  if (widget.resource == 'funcionarios' &&
+                      widget.api.role == 'ADM')
+                    TextButton.icon(
+                      onPressed: busy ? null : () => abrirSituacao(item),
+                      icon: const Icon(Icons.tune),
+                      label: const Text('Alterar situação'),
+                    ),
+                  if (widget.resource == 'nrs')
+                    TextButton.icon(
+                      onPressed: busy ? null : () => abrirFuncionariosNr(item),
+                      icon: const Icon(Icons.people_outline),
+                      label: const Text('Funcionários'),
                     ),
                   if (widget.resource == 'nrs')
                     TextButton.icon(
