@@ -188,8 +188,12 @@ class _AdminListState extends State<AdminList> {
   }
 
   void load() {
+    epiPage = 0;
     future = widget.api.adminList(endpoint);
   }
+
+  int epiPageSize = 10;
+  int epiPage = 0;
 
   void refresh() => setState(load);
 
@@ -200,7 +204,7 @@ class _AdminListState extends State<AdminList> {
       if (widget.resource == 'treinamentos' ||
           widget.resource == 'funcionarios') {
         setState(() => busy = true);
-        nrs = await widget.api.adminList('nrs');
+        nrs = ordenarNrs(await widget.api.adminList('nrs'));
         if (widget.resource == 'treinamentos')
           people = await widget.api.adminList('funcionarios');
       }
@@ -327,7 +331,7 @@ class _AdminListState extends State<AdminList> {
             api: widget.api,
             turma: item,
             participantes: todos.where((p) => p['id'] == item['id']).toList(),
-            nrs: dados[0],
+            nrs: ordenarNrs(dados[0]),
             people: dados[1],
             onNavigate: widget.onNavigate == null
                 ? null
@@ -480,7 +484,10 @@ class _AdminListState extends State<AdminList> {
                 labelText: 'Pesquisar',
                 prefixIcon: Icon(Icons.search),
               ),
-              onChanged: (value) => setState(() => search = value),
+              onChanged: (value) => setState(() {
+                search = value;
+                epiPage = 0;
+              }),
             ),
             const SizedBox(height: 12),
             if (widget.resource != 'cas' &&
@@ -493,6 +500,8 @@ class _AdminListState extends State<AdminList> {
                   label: Text(
                     widget.resource == 'treinamentos'
                         ? 'Nova turma'
+                        : widget.resource == 'epis'
+                        ? 'Cadastrar EPIs'
                         : 'Adicionar',
                   ),
                 ),
@@ -551,7 +560,10 @@ class _AdminListState extends State<AdminList> {
                 child: Text('Nenhum registro encontrado.'),
               )
             else
-              for (final item in filtered)
+              for (final item
+                  in widget.resource == 'epis'
+                      ? filtered.skip(epiPage * epiPageSize).take(epiPageSize)
+                      : filtered)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 10),
                   child: widget.resource == 'treinamentos'
@@ -569,6 +581,43 @@ class _AdminListState extends State<AdminList> {
                         )
                       : card(item),
                 ),
+            if (widget.resource == 'epis' && filtered.isNotEmpty)
+              Wrap(
+                spacing: 12,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  const Text('Linhas por página'),
+                  DropdownButton<int>(
+                    value: epiPageSize,
+                    items: [
+                      for (final size in [10, 25, 50, 100])
+                        DropdownMenuItem(value: size, child: Text('$size')),
+                    ],
+                    onChanged: (size) {
+                      if (size != null)
+                        setState(() {
+                          epiPageSize = size;
+                          epiPage = 0;
+                        });
+                    },
+                  ),
+                  IconButton(
+                    tooltip: 'Anterior',
+                    onPressed: epiPage == 0
+                        ? null
+                        : () => setState(() => epiPage--),
+                    icon: const Icon(Icons.chevron_left),
+                  ),
+                  Text('Página ${epiPage + 1}'),
+                  IconButton(
+                    tooltip: 'Próxima',
+                    onPressed: (epiPage + 1) * epiPageSize >= filtered.length
+                        ? null
+                        : () => setState(() => epiPage++),
+                    icon: const Icon(Icons.chevron_right),
+                  ),
+                ],
+              ),
           ],
         ),
       );
@@ -584,7 +633,7 @@ class _AdminListState extends State<AdminList> {
       'epis' =>
         'CA ${item['ca']} • Lote ${item['lote']} • Validade ${item['vencimento']}',
       'nrs' =>
-        'NR ${item['numero']} • Validade: ${item['validadeMeses'] == null ? 'sem vencimento' : '${item['validadeMeses']} meses'}',
+        'NR ${item['numero']} • Validade: ${item['validadeMeses'] == null ? 'sem vencimento' : '${item['validadeMeses']} meses'} • ${item['diasAviso'] ?? 30} dias de aviso',
       'funcionarios' =>
         '${item['cargo'] ?? ''} • ${item['setor'] ?? ''} • ${item['status'] ?? ''}',
       'cas' => 'CA ${item['ca']} • ${item['diasAviso']} dias de aviso',
@@ -890,6 +939,7 @@ class _AdminFormState extends State<AdminForm> {
       'ca',
       'lote',
       'vencimento',
+      'quantidade',
       'validadeMeses',
       'cpf',
       'cargo',
@@ -903,6 +953,7 @@ class _AdminFormState extends State<AdminForm> {
     if (widget.resource == 'nrs' && fields['diasAviso']!.text.isEmpty)
       fields['diasAviso']!.text = '30';
     if (widget.resource == 'epis') {
+      fields['quantidade']!.text = '1';
       fields['ca']!.addListener(atualizarCa);
       carregarCas();
     }
@@ -967,6 +1018,13 @@ class _AdminFormState extends State<AdminForm> {
         !key.currentState!.validate())
       return;
     final f = (String name) => fields[name]!.text.trim();
+    final quantidade = widget.resource == 'epis' && !editing
+        ? int.tryParse(f('quantidade'))
+        : 1;
+    if (quantidade == null || quantidade < 1 || quantidade > 1000) {
+      setState(() => error = 'Informe uma quantidade inteira entre 1 e 1000.');
+      return;
+    }
     final Map<String, dynamic> data;
     if (widget.resource == 'epis') {
       final linked = (widget.item?['funcionarios'] as List? ?? [])
@@ -1059,13 +1117,20 @@ class _AdminFormState extends State<AdminForm> {
       error = null;
     });
     try {
-      await widget.api.adminSave(
-        widget.resource,
-        data,
-        id: editing ? (widget.item!['id'] as num).toInt() : null,
-        pdf: widget.resource == 'entregas' ? ficha : null,
-        pdfName: fichaNome,
-      );
+      if (widget.resource == 'epis' && !editing) {
+        data.remove('funcionarioIds');
+        await widget.api.adminSave('epis/bulk', {
+          'epis': List.generate(quantidade, (_) => data),
+        });
+      } else {
+        await widget.api.adminSave(
+          widget.resource,
+          data,
+          id: editing ? (widget.item!['id'] as num).toInt() : null,
+          pdf: widget.resource == 'entregas' ? ficha : null,
+          pdfName: fichaNome,
+        );
+      }
       if (mounted) Navigator.pop(context, true);
     } catch (_) {
       if (mounted)
@@ -1116,6 +1181,13 @@ class _AdminFormState extends State<AdminForm> {
                     const Text('Nome preenchido pelo CA cadastrado.'),
                   textField('lote', 'Lote'),
                   textField('vencimento', 'Validade', date: true),
+                  if (!editing) ...[
+                    textField(
+                      'quantidade',
+                      'Quantidade recebida',
+                      number: true,
+                    ),
+                  ],
                 ],
                 if (widget.resource == 'cas') ...[
                   textField('ca', 'CA', number: true, enabled: false),
@@ -1173,7 +1245,7 @@ class _AdminFormState extends State<AdminForm> {
                   ),
                   const SizedBox(height: 12),
                   const Text('NRs vinculadas'),
-                  for (final n in widget.nrs)
+                  for (final n in ordenarNrs(widget.nrs))
                     CheckboxListTile(
                       dense: true,
                       contentPadding: EdgeInsets.zero,
@@ -1196,7 +1268,7 @@ class _AdminFormState extends State<AdminForm> {
                     decoration: const InputDecoration(labelText: 'NR'),
                     isExpanded: true,
                     items: [
-                      for (final n in widget.nrs)
+                      for (final n in ordenarNrs(widget.nrs))
                         if ((n['id'] as num).toInt() > 0)
                           DropdownMenuItem(
                             value: (n['id'] as num).toInt(),
@@ -1449,4 +1521,17 @@ class _EpiOperationDialogState extends State<EpiOperationDialog> {
       ],
     ),
   );
+}
+
+List<Map<String, dynamic>> ordenarNrs(List<Map<String, dynamic>> items) =>
+    [...items]..sort((a, b) => chaveNr(a).compareTo(chaveNr(b)));
+
+String chaveNr(Map<String, dynamic> nr) {
+  final nome = (nr['nome'] ?? '').toString().toLowerCase();
+  const grupos = ['áàãâä', 'éèêë', 'íìîï', 'óòõôö', 'úùûü', 'ç'];
+  var chave = nome;
+  for (var i = 0; i < grupos.length; i++) {
+    chave = chave.replaceAll(RegExp('[${grupos[i]}]'), 'aeiouc'[i]);
+  }
+  return chave;
 }

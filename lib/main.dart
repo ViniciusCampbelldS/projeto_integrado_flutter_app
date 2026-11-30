@@ -22,11 +22,17 @@ void main() {
         ? 'https://tst-app-backend.onrender.com/api/'
         : 'http://10.0.2.2:8080/api/',
   );
-  runApp(MarApp(api: PortalApi(Uri.parse(url.endsWith('/') ? url : '$url/'))));
+  runApp(
+    MarApp(
+      api: PortalApi(Uri.parse(url.endsWith('/') ? url : '$url/')),
+      showStartup: true,
+    ),
+  );
 }
 
 class MarApp extends StatefulWidget {
-  const MarApp({super.key, required this.api});
+  const MarApp({super.key, required this.api, this.showStartup = false});
+  final bool showStartup;
   final PortalApi api;
 
   @override
@@ -35,6 +41,19 @@ class MarApp extends StatefulWidget {
 
 class _MarAppState extends State<MarApp> {
   String? name;
+  late bool opening;
+
+  @override
+  void initState() {
+    super.initState();
+    opening = widget.showStartup;
+    if (!opening) return;
+    widget.api.warmUp();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await Future<void>.delayed(const Duration(milliseconds: 850));
+      if (mounted) setState(() => opening = false);
+    });
+  }
 
   void endSession() => setState(() {
     widget.api.token = null;
@@ -53,7 +72,9 @@ class _MarAppState extends State<MarApp> {
         border: OutlineInputBorder(),
       ),
     ),
-    home: name == null
+    home: opening
+        ? const WaveLoading(label: 'Abrindo o MAR')
+        : name == null
         ? LoginPage(
             api: widget.api,
             onLogin: (value) => setState(() => name = value),
@@ -116,104 +137,108 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('MAR'),
-      backgroundColor: blue,
-      foregroundColor: Colors.white,
-    ),
-    body: SafeArea(
-      child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: Panel(
-              child: AutofillGroup(
-                child: Form(
-                  key: form,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Image.asset(
-                        'assets/logo-mar.png',
-                        height: 56,
-                        fit: BoxFit.contain,
-                        semanticLabel: 'MAR Metalúrgica',
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        'Portal do funcionário',
-                        style: Theme.of(context).textTheme.headlineSmall,
-                      ),
-                      const SizedBox(height: 20),
-                      TextFormField(
-                        controller: cpf,
-                        keyboardType: TextInputType.number,
-                        autofillHints: const [AutofillHints.username],
-                        maxLength: 14,
-                        decoration: const InputDecoration(
-                          labelText: 'CPF',
-                          hintText: '000.000.000-00',
-                          counterText: '',
-                        ),
-                        validator: (value) =>
-                            RegExp(
-                              r'^(?:[0-9]{11}|[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2})$',
-                            ).hasMatch((value ?? '').trim())
-                            ? null
-                            : 'Informe um CPF com 11 dígitos.',
-                      ),
-                      const SizedBox(height: 14),
-                      TextFormField(
-                        controller: password,
-                        obscureText: true,
-                        maxLength: 72,
-                        autofillHints: const [AutofillHints.password],
-                        onFieldSubmitted: (_) => signIn(),
-                        decoration: const InputDecoration(
-                          labelText: 'Senha',
-                          counterText: '',
-                        ),
-                        validator: (value) =>
-                            (value ?? '').isEmpty ? 'Informe sua senha.' : null,
-                      ),
-                      if (error != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 12),
-                          child: Semantics(
-                            liveRegion: true,
-                            child: Text(
-                              error!,
-                              style: const TextStyle(color: Colors.red),
+  Widget build(BuildContext context) => busy
+      ? const WaveLoading(label: 'Entrando no sistema')
+      : Scaffold(
+          appBar: AppBar(
+            title: const Text('MAR'),
+            backgroundColor: blue,
+            foregroundColor: Colors.white,
+          ),
+          body: SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: Panel(
+                    child: AutofillGroup(
+                      child: Form(
+                        key: form,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Image.asset(
+                              'assets/logo-mar.png',
+                              height: 56,
+                              fit: BoxFit.contain,
+                              semanticLabel: 'MAR Metalúrgica',
                             ),
-                          ),
-                        ),
-                      const SizedBox(height: 16),
-                      FilledButton(
-                        onPressed: busy ? null : signIn,
-                        child: Text(busy ? 'Entrando…' : 'Entrar'),
-                      ),
-                      TextButton(
-                        onPressed: busy
-                            ? null
-                            : () => showDialog<void>(
-                                context: context,
-                                barrierDismissible: false,
-                                builder: (_) => RecoveryDialog(api: widget.api),
+                            const SizedBox(height: 12),
+                            Text(
+                              'Portal do funcionário',
+                              style: Theme.of(context).textTheme.headlineSmall,
+                            ),
+                            const SizedBox(height: 20),
+                            TextFormField(
+                              controller: cpf,
+                              keyboardType: TextInputType.number,
+                              autofillHints: const [AutofillHints.username],
+                              maxLength: 14,
+                              decoration: const InputDecoration(
+                                labelText: 'CPF',
+                                hintText: '000.000.000-00',
+                                counterText: '',
                               ),
-                        child: const Text('Esqueci minha senha'),
+                              validator: (value) =>
+                                  RegExp(
+                                    r'^(?:[0-9]{11}|[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2})$',
+                                  ).hasMatch((value ?? '').trim())
+                                  ? null
+                                  : 'Informe um CPF com 11 dígitos.',
+                            ),
+                            const SizedBox(height: 14),
+                            TextFormField(
+                              controller: password,
+                              obscureText: true,
+                              maxLength: 72,
+                              autofillHints: const [AutofillHints.password],
+                              onFieldSubmitted: (_) => signIn(),
+                              decoration: const InputDecoration(
+                                labelText: 'Senha',
+                                counterText: '',
+                              ),
+                              validator: (value) => (value ?? '').isEmpty
+                                  ? 'Informe sua senha.'
+                                  : null,
+                            ),
+                            if (error != null)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 12),
+                                child: Semantics(
+                                  liveRegion: true,
+                                  child: Text(
+                                    error!,
+                                    style: const TextStyle(color: Colors.red),
+                                  ),
+                                ),
+                              ),
+                            const SizedBox(height: 16),
+                            FilledButton(
+                              onPressed: busy ? null : signIn,
+                              child: Text(busy ? 'Entrando…' : 'Entrar'),
+                            ),
+                            TextButton(
+                              onPressed: busy
+                                  ? null
+                                  : () => showDialog<void>(
+                                      context: context,
+                                      barrierDismissible: false,
+                                      builder: (_) =>
+                                          RecoveryDialog(api: widget.api),
+                                    ),
+                              child: const Text('Esqueci minha senha'),
+                            ),
+                          ],
+                        ),
                       ),
-                    ],
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-        ),
-      ),
-    ),
-  );
+        );
 }
 
 class EmployeePage extends StatefulWidget {
@@ -416,7 +441,7 @@ class _PortalPageState extends State<PortalPage> {
   }
 
   void load() {
-    records = fetch(widget.training ? 'treinamentos' : 'epis');
+    records = fetch(widget.training ? 'meus-treinamentos' : 'epis');
     if (!widget.training) sheets = fetch('fichas-epi');
   }
 
@@ -487,14 +512,12 @@ class _PortalPageState extends State<PortalPage> {
         ),
         const SizedBox(height: 20),
         section(
-          widget.training
-              ? 'Treinamentos obrigatórios'
-              : 'Equipamentos vinculados',
+          widget.training ? 'Treinamentos por NR' : 'Equipamentos vinculados',
           records,
           widget.training
               ? 'Nenhum treinamento registrado.'
               : 'Nenhum EPI vinculado.',
-          widget.training ? trainingCard : equipmentCard,
+          equipmentCard,
         ),
         if (sheets != null) ...[
           const SizedBox(height: 22),
@@ -558,6 +581,7 @@ class _PortalPageState extends State<PortalPage> {
             );
           }
           final items = snapshot.requireData;
+          if (widget.training) return trainingTables(items);
           if (items.isEmpty) return Panel(child: Text(empty));
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -583,7 +607,7 @@ class _PortalPageState extends State<PortalPage> {
           leading: const Icon(Icons.shield_outlined, color: blue),
           title: Text(label(item['nome'], 'Equipamento')),
           subtitle: Text(
-            'CA ${label(item['ca'], '—')} • Vencimento ${dateLabel(item['vencimento'])}',
+            'CA ${label(item['ca'], '—')}\nEntrega: ${dateLabel(item['dataEntrega'])}\nVencimento: ${dateLabel(item['vencimento'])}\nAviso prévio: ${label(item['diasAviso'], '—')} dias',
           ),
         ),
         Wrap(
@@ -612,27 +636,91 @@ class _PortalPageState extends State<PortalPage> {
     ),
   );
 
-  Widget trainingCard(Map<String, dynamic> item) {
-    final (status, color) = trainingStatus(item);
-    return Panel(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.school_outlined, color: orange),
-            title: Text(label(item['nr'], 'Treinamento')),
-            subtitle: item['nome'] == null
-                ? null
-                : Text(item['nome'].toString()),
+  Widget trainingTables(List<Map<String, dynamic>> items) {
+    final groups = <Object?, List<Map<String, dynamic>>>{};
+    for (final item in items) {
+      (groups[item['nrId']] ??= []).add(item);
+    }
+    final panels = <Widget>[];
+    for (final group in groups.values) {
+      final nr = group.first;
+      final requiredForRole = nr['exigida'] == true;
+      final sessions = group.where((item) => item['id'] != null).toList();
+      if (!requiredForRole && sessions.isEmpty) continue;
+      panels.add(
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Panel(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${nr['nr']} · ${nr['nome']}',
+                  style: const TextStyle(
+                    color: blue,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                Text(
+                  requiredForRole
+                      ? 'Exigida para sua função'
+                      : 'Não exigida para sua função',
+                ),
+                const SizedBox(height: 8),
+                if (sessions.isEmpty)
+                  const Text(
+                    'Nenhum treinamento registrado para esta NR obrigatória. Informe um funcionário do TST.',
+                  )
+                else
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: DataTable(
+                      columns: const [
+                        DataColumn(label: Text('Treinamento')),
+                        DataColumn(label: Text('Vencimento')),
+                        DataColumn(label: Text('Validade')),
+                        DataColumn(label: Text('Aviso prévio')),
+                        DataColumn(label: Text('Situação')),
+                      ],
+                      rows: [
+                        for (final item in sessions)
+                          DataRow(
+                            cells: [
+                              DataCell(Text(dateLabel(item['data']))),
+                              DataCell(Text(dateLabel(item['vencimento']))),
+                              DataCell(
+                                Text(
+                                  item['validadeMeses'] == null
+                                      ? 'Sem vencimento'
+                                      : '${item['validadeMeses']} meses',
+                                ),
+                              ),
+                              DataCell(Text('${item['diasAviso']} dias')),
+                              DataCell(
+                                StatusBadge(
+                                  trainingStatus(item).$1,
+                                  trainingStatus(item).$2,
+                                ),
+                              ),
+                            ],
+                          ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
           ),
-          Text('Treinamento: ${dateLabel(item['data'])}'),
-          Text('Vencimento: ${dateLabel(item['vencimento'])}'),
-          const SizedBox(height: 8),
-          StatusBadge(status, color),
-        ],
-      ),
-    );
+        ),
+      );
+    }
+    return panels.isEmpty
+        ? const Panel(
+            child: Text('Nenhuma NR exigida ou treinamento registrado.'),
+          )
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: panels,
+          );
   }
 }
 
@@ -803,4 +891,71 @@ class _ReportDialogState extends State<ReportDialog> {
       ],
     ),
   );
+}
+
+class WaveLoading extends StatelessWidget {
+  const WaveLoading({super.key, required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: CustomPaint(
+      painter: const WaveStripes(),
+      child: Center(
+        child: Semantics(
+          liveRegion: true,
+          label: label,
+          child: Panel(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Image.asset(
+                  MediaQuery.disableAnimationsOf(context)
+                      ? 'assets/logo-mar.png'
+                      : 'assets/onda-mar.gif',
+                  width: 270,
+                  excludeFromSemantics: true,
+                ),
+                const SizedBox(height: 12),
+                Text(label),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class WaveStripes extends CustomPainter {
+  const WaveStripes();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const colors = [
+      blue,
+      Color(0xffdce5ec),
+      Color(0xff1996d0),
+      Color(0xffdce5ec),
+      orange,
+      Color(0xffdce5ec),
+    ];
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    final paint = Paint()..strokeWidth = 32;
+    for (var i = 0; i * 44 < size.width + size.height + 44; i++) {
+      paint.color = colors[i % colors.length];
+      final x = i * 44.0;
+      canvas.drawLine(
+        Offset(x, 0),
+        Offset(x - size.height, size.height),
+        paint,
+      );
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant WaveStripes oldDelegate) => false;
 }

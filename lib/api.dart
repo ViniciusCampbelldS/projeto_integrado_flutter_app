@@ -18,6 +18,14 @@ class PortalApi {
   String? token;
   String? role;
 
+  Future<void> warmUp() async {
+    try {
+      await _request('warmup');
+    } catch (_) {
+      /* O login pode tentar novamente. */
+    }
+  }
+
   Future<Uint8List> _request(
     String route, {
     String method = 'GET',
