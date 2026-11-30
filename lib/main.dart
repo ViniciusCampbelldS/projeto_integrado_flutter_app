@@ -1,6 +1,8 @@
+import 'dart:math' show sqrt2;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/foundation.dart' show kReleaseMode;
+import 'package:flutter/foundation.dart' show kReleaseMode, defaultTargetPlatform, TargetPlatform;
 
 import 'api.dart';
 import 'history_page.dart';
@@ -17,12 +19,16 @@ const documents = MethodChannel('br.com.mar/documentos');
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  const url = String.fromEnvironment(
+  const configuredUrl = String.fromEnvironment(
     'MAR_API_URL',
-    defaultValue: kReleaseMode
-        ? 'https://tst-app-backend.onrender.com/api/'
-        : 'http://10.0.2.2:8080/api/',
   );
+  final url = configuredUrl.isNotEmpty
+      ? configuredUrl
+      : kReleaseMode
+          ? 'https://tst-app-backend.onrender.com/api/'
+          : defaultTargetPlatform == TargetPlatform.android
+              ? 'http://10.0.2.2:8080/api/'
+              : 'http://127.0.0.1:8080/api/';
   runApp(
     MarApp(
       api: PortalApi(Uri.parse(url.endsWith('/') ? url : '$url/')),
@@ -51,7 +57,8 @@ class _MarAppState extends State<MarApp> {
     if (!opening) return;
     widget.api.warmUp();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      await Future<void>.delayed(const Duration(milliseconds: 850));
+      // The GIF has 16 frames at 310 ms each. Keep the startup screen for one cycle.
+      await Future<void>.delayed(const Duration(milliseconds: 5200));
       if (mounted) setState(() => opening = false);
     });
   }
@@ -74,7 +81,7 @@ class _MarAppState extends State<MarApp> {
       ),
     ),
     home: opening
-        ? const WaveLoading(label: 'Abrindo o MAR')
+        ? const WaveLoading()
         : name == null
         ? LoginPage(
             api: widget.api,
@@ -139,7 +146,7 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   Widget build(BuildContext context) => busy
-      ? const WaveLoading(label: 'Entrando no sistema')
+      ? const WaveLoading()
       : Scaffold(
           appBar: AppBar(
             title: const Text('MAR'),
@@ -901,33 +908,62 @@ class _ReportDialogState extends State<ReportDialog> {
   );
 }
 
-class WaveLoading extends StatelessWidget {
-  const WaveLoading({super.key, required this.label});
+class WaveLoading extends StatefulWidget {
+  const WaveLoading({super.key});
 
-  final String label;
+  @override
+  State<WaveLoading> createState() => _WaveLoadingState();
+}
+
+class _WaveLoadingState extends State<WaveLoading> {
+  var dots = 1;
+
+  @override
+  void initState() {
+    super.initState();
+    Future.doWhile(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 450));
+      if (!mounted) return false;
+      setState(() => dots = dots % 3 + 1);
+      return true;
+    });
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
     body: CustomPaint(
       painter: const WaveStripes(),
-      child: Center(
-        child: Semantics(
-          liveRegion: true,
-          label: label,
-          child: Panel(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Image.asset(
-                  MediaQuery.disableAnimationsOf(context)
-                      ? 'assets/logo-mar.png'
-                      : 'assets/onda-mar.gif',
-                  width: 270,
-                  excludeFromSemantics: true,
+      child: SizedBox.expand(
+        child: SafeArea(
+          child: Center(
+            child: Semantics(
+              liveRegion: true,
+              label: 'Carregando o MAR${'.' * dots}',
+              child: Container(
+                padding: const EdgeInsets.all(12),
+                color: Colors.white,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(child: Image.asset(
+                      MediaQuery.disableAnimationsOf(context)
+                          ? 'assets/logo-mar.png'
+                          : 'assets/onda-mar.gif',
+                      width: 309,
+                      height: 307,
+                      fit: BoxFit.scaleDown,
+                      excludeFromSemantics: true,
+                    )),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        'Carregando o MAR${'.' * dots}',
+                        style: const TextStyle(color: blue, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 12),
-                Text(label),
-              ],
+              ),
             ),
           ),
         ),
@@ -942,30 +978,39 @@ class WaveStripes extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     const colors = [
-      blue,
-      Color(0xff7f7f7f),
-      Color(0xff04679e),
-      Color(0xff7f7f7f),
-      Color(0xff1996d0),
-      Color(0xff7f7f7f),
       orange,
-      Color(0xff7f7f7f),
+      Color(0xff505050),
+      blue,
+      Color(0xff505050),
+      Color(0xff04679e),
+      Color(0xff686868),
+      Color(0xff1996d0),
+      Color(0xff686868),
       Color(0xfff68d17),
-      Color(0xff7f7f7f),
+      Color(0xff686868),
     ];
-    canvas.save();
-    canvas.clipRect(Offset.zero & size);
-    final paint = Paint()..strokeWidth = 32;
-    for (var i = 0; i * 44 < size.width + size.height + 44; i++) {
-      paint.color = colors[i % colors.length];
-      final x = i * 44.0;
-      canvas.drawLine(
-        Offset(x, 0),
-        Offset(x - size.height, size.height),
-        paint,
-      );
-    }
-    canvas.restore();
+    const colorWidth = 32.0;
+    const grayWidth = 32.0;
+    const pairWidth = colorWidth + grayWidth;
+    final period = (colors.length ~/ 2) * pairWidth;
+    final side = period / sqrt2;
+    double stop(int i) =>
+        ((i ~/ 2) * pairWidth + (i.isOdd ? colorWidth : 0)) / period;
+    final gradient = LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: [
+        for (final color in colors) ...[color, color],
+      ],
+      stops: [
+        for (var i = 0; i < colors.length; i++) ...[stop(i), stop(i + 1)],
+      ],
+      tileMode: TileMode.repeated,
+    );
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()..shader = gradient.createShader(Rect.fromLTWH(0, 0, side, side)),
+    );
   }
 
   @override
