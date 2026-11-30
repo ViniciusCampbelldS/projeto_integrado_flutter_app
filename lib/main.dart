@@ -724,12 +724,7 @@ class ReportDialog extends StatefulWidget {
 }
 
 class _ReportDialogState extends State<ReportDialog> {
-  static const options = [
-    'Distante do vencimento',
-    'Desgaste leve',
-    'Precisa substituição',
-    'Danificado',
-  ];
+  static const options = ['Substituição imediata', 'Outro registro'];
   final comment = TextEditingController();
   String status = options.first;
   bool busy = false;

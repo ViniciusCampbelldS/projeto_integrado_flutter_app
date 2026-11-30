@@ -851,6 +851,8 @@ class _AdminFormState extends State<AdminForm> {
     ]) {
       fields[name] = TextEditingController(text: i[name]?.toString() ?? '');
     }
+    if (widget.resource == 'nrs' && fields['diasAviso']!.text.isEmpty)
+      fields['diasAviso']!.text = '30';
     if (widget.resource == 'epis') {
       fields['ca']!.addListener(atualizarCa);
       carregarCas();
@@ -942,7 +944,17 @@ class _AdminFormState extends State<AdminForm> {
         setState(() => error = 'Confira o número e a validade da NR.');
         return;
       }
-      data = {'numero': n, 'nome': f('nome'), 'validadeMeses': validity};
+      final dias = int.tryParse(f('diasAviso'));
+      if (dias == null || dias < 0) {
+        setState(() => error = 'Informe dias de aviso válidos.');
+        return;
+      }
+      data = {
+        'numero': n,
+        'nome': f('nome'),
+        'validadeMeses': validity,
+        'diasAviso': dias,
+      };
     } else if (widget.resource == 'cas') {
       final ca = int.tryParse(f('ca'));
       final dias = int.tryParse(f('diasAviso'));
@@ -1064,6 +1076,7 @@ class _AdminFormState extends State<AdminForm> {
                 if (widget.resource == 'nrs') ...[
                   textField('numero', 'Número da NR', number: true),
                   textField('nome', 'Nome da NR'),
+                  textField('diasAviso', 'Dias de aviso prévio', number: true),
                   textField(
                     'validadeMeses',
                     'Validade em meses',
