@@ -66,14 +66,14 @@ class _ComplianceOverviewState extends State<ComplianceOverview> {
                 _summary(
                   'EPIs',
                   Icons.shield_outlined,
-                  const Color(0xff26659b),
+                  const Color(0xff04679e),
                   dados['epis'],
                 ),
                 const SizedBox(height: 10),
                 _summary(
                   'Treinamentos e NRs',
                   Icons.school_outlined,
-                  const Color(0xffd7762f),
+                  const Color(0xffe27425),
                   dados['treinamentos'],
                 ),
               ],

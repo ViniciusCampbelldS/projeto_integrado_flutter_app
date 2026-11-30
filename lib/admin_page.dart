@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import 'api.dart';
+import 'history_page.dart';
 import 'notifications_page.dart';
 import 'compliance_overview.dart';
 import 'admin_dashboard.dart';
@@ -192,7 +193,7 @@ class _AdminListState extends State<AdminList> {
     future = widget.api.adminList(endpoint);
   }
 
-  int epiPageSize = 10;
+  int epiPageSize = 20;
   int epiPage = 0;
 
   void refresh() => setState(load);
@@ -490,6 +491,28 @@ class _AdminListState extends State<AdminList> {
               }),
             ),
             const SizedBox(height: 12),
+            if (widget.resource == 'epis' || widget.resource == 'treinamentos')
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  icon: const Icon(Icons.history),
+                  label: const Text('Histórico de alterações'),
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => HistoryPage(
+                        api: widget.api,
+                        areas: widget.resource == 'epis'
+                            ? const {'EPI': 'EPIs'}
+                            : const {
+                                'TURMA': 'Turmas',
+                                'TREINAMENTO': 'Treinamentos',
+                                'NR': 'NRs',
+                              },
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             if (widget.resource != 'cas' &&
                 (widget.resource != 'funcionarios' || widget.api.role == 'ADM'))
               Align(
@@ -590,7 +613,7 @@ class _AdminListState extends State<AdminList> {
                   DropdownButton<int>(
                     value: epiPageSize,
                     items: [
-                      for (final size in [10, 25, 50, 100])
+                      for (final size in [20, 50, 100])
                         DropdownMenuItem(value: size, child: Text('$size')),
                     ],
                     onChanged: (size) {

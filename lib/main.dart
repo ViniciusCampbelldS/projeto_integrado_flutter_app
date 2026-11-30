@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart' show kReleaseMode;
 
 import 'api.dart';
+import 'history_page.dart';
 import 'notifications_page.dart';
 import 'admin_page.dart';
 import 'recovery_dialog.dart';
@@ -373,6 +374,13 @@ class EmployeeHome extends StatelessWidget {
         icon: Icons.school_outlined,
         color: orange,
         tab: 2,
+      ),
+      TextButton.icon(
+        icon: const Icon(Icons.history),
+        label: const Text('Meu histórico'),
+        onPressed: () => Navigator.of(
+          context,
+        ).push(MaterialPageRoute<void>(builder: (_) => HistoryPage(api: api))),
       ),
       const SizedBox(height: 20),
       const Text(
@@ -935,11 +943,15 @@ class WaveStripes extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     const colors = [
       blue,
-      Color(0xffdce5ec),
+      Color(0xff7f7f7f),
+      Color(0xff04679e),
+      Color(0xff7f7f7f),
       Color(0xff1996d0),
-      Color(0xffdce5ec),
+      Color(0xff7f7f7f),
       orange,
-      Color(0xffdce5ec),
+      Color(0xff7f7f7f),
+      Color(0xfff68d17),
+      Color(0xff7f7f7f),
     ];
     canvas.save();
     canvas.clipRect(Offset.zero & size);

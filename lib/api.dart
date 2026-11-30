@@ -170,6 +170,24 @@ class PortalApi {
     return result.cast<Map<String, dynamic>>();
   }
 
+  Future<Map<String, dynamic>> historico(
+    int pagina,
+    int tamanho, {
+    String? area,
+  }) async {
+    final path = area == null ? 'portal/historico' : 'admin/historico';
+    final uri = Uri(
+      path: path,
+      queryParameters: {
+        if (area != null) 'area': area,
+        'pagina': '$pagina',
+        'tamanho': '$tamanho',
+      },
+    );
+    return (jsonDecode(utf8.decode(await _request(uri.toString()))) as Map)
+        .cast<String, dynamic>();
+  }
+
   Future<List<Map<String, dynamic>>> adminList(String resource) async {
     final result =
         jsonDecode(utf8.decode(await _request('admin/$resource'))) as List;

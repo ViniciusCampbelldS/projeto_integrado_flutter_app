@@ -54,7 +54,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
               style: OutlinedButton.styleFrom(
                 backgroundColor: const Color(0xff3f95d0),
                 foregroundColor: Colors.white,
-                side: const BorderSide(color: Color(0xff26659c)),
+                side: const BorderSide(color: Color(0xff04679e)),
               ),
               onPressed: () => setState(() {
                 future = load();
@@ -153,7 +153,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
                                   Icons.schedule,
                                   Icons.error_outline,
                                 ][metrics.indexOf(metric)],
-                                color: const Color(0xff26659b),
+                                color: const Color(0xff04679e),
                               ),
                               const SizedBox(width: 8),
                               Text(
@@ -177,7 +177,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
             style: OutlinedButton.styleFrom(
               backgroundColor: const Color(0xff3f95d0),
               foregroundColor: Colors.white,
-              side: const BorderSide(color: Color(0xff26659c)),
+              side: const BorderSide(color: Color(0xff04679e)),
             ),
             onPressed: () => setState(() {
               episOpen = !episOpen;
@@ -210,7 +210,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
             style: OutlinedButton.styleFrom(
               backgroundColor: const Color(0xff3f95d0),
               foregroundColor: Colors.white,
-              side: const BorderSide(color: Color(0xff26659c)),
+              side: const BorderSide(color: Color(0xff04679e)),
             ),
             onPressed: () => setState(() {
               treinosOpen = !treinosOpen;
