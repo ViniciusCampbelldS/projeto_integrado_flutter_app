@@ -37,7 +37,6 @@ migrate_working_dir/
 /ios/
 /linux/
 /macos/
-/web/
 /windows/
 
 # Symbolication related

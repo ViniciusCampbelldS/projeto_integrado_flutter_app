@@ -1,6 +1,6 @@
 # MAR • Portal do funcionário
 
-App Flutter para Android. Com CPF e senha, o funcionário consulta os próprios EPIs e treinamentos, salva fichas de entrega em PDF e relata o estado de um EPI. Os perfis administrador e técnico de segurança consultam a área de gestão; as operações respeitam as permissões da API principal. O catálogo de NRs não aparece para funcionários.
+App Flutter para Android e navegador. Com CPF e senha, o funcionário consulta os próprios EPIs e treinamentos, salva fichas de entrega em PDF e relata o estado de um EPI. Os perfis administrador e técnico de segurança consultam a área de gestão; as operações respeitam as permissões da API principal. O catálogo de NRs não aparece para funcionários.
 
 ## Desenvolvimento
 
@@ -15,3 +15,13 @@ O administrador pode cadastrar e editar EPIs, registrar entregas com ficha PDF o
 A comparação com o escopo web e as dependências de implantação estão em [COMPARACAO-WEB.md](COMPARACAO-WEB.md).
 
 Os arquivos Android do projeto já estão versionados. O Flutter gera o Gradle Wrapper e os arquivos locais necessários durante a compilação; não é preciso executar `flutter create .`. O APK de teste usa a assinatura de depuração configurada no projeto, portanto uma distribuição permanente exige uma chave própria de release.
+
+## Versão web
+
+O Render compila o Flutter Web pelo `Dockerfile`. O nginx serve o aplicativo
+e encaminha `/api/` à API móvel existente, mantendo a mesma origem no
+navegador. O acesso pelo Windows funciona no Edge ou no Chrome.
+
+Para gerar os arquivos web localmente, execute `flutter build web`.
+Em desenvolvimento, `MAR_API_URL` pode apontar para uma API que autorize a
+origem do navegador.

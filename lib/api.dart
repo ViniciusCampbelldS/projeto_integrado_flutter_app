@@ -1,6 +1,10 @@
 import 'dart:convert';
-import 'dart:io';
+import 'dart:async';
 import 'dart:typed_data';
+
+import 'package:http/http.dart' as http;
+
+import 'api_client.dart';
 
 class PortalError implements Exception {
   const PortalError(this.status);
@@ -14,7 +18,7 @@ class PortalUnavailable implements Exception {
 class PortalApi {
   PortalApi(this.base);
   final Uri base;
-  final _client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+  final _client = createApiClient();
   String? token;
   String? role;
 
@@ -33,23 +37,20 @@ class PortalApi {
     Uint8List? pdf,
     String? pdfName,
   }) async {
-    final HttpClientRequest request;
-    try {
-      request = await _client.openUrl(method, base.resolve(route));
-    } on SocketException {
-      throw const PortalUnavailable();
-    }
-    request.followRedirects = false;
+    final abort = Completer<void>();
+    final request = http.AbortableRequest(
+      method,
+      base.resolve(route),
+      abortTrigger: abort.future,
+    )..followRedirects = false;
     final session = token;
-    if (session != null)
-      request.headers.set('Authorization', 'Bearer $session');
+    if (session != null) {
+      request.headers['Authorization'] = 'Bearer $session';
+    }
     if (pdf != null) {
       final boundary = 'mar-${DateTime.now().microsecondsSinceEpoch}';
-      request.headers.contentType = ContentType(
-        'multipart',
-        'form-data',
-        parameters: {'boundary': boundary},
-      );
+      request.headers['Content-Type'] = 'multipart/form-data; boundary=$boundary';
+      final payload = BytesBuilder(copy: false);
       final rawName = (pdfName ?? 'ficha.pdf').replaceAll(
         RegExp(r'[^a-zA-Z0-9._-]'),
         '_',
@@ -60,38 +61,42 @@ class PortalApi {
       );
       final filename =
           '${stem.isEmpty ? 'ficha' : stem.substring(0, stem.length > 180 ? 180 : stem.length)}.pdf';
-      request.add(
+      payload.add(
         utf8.encode(
           '--$boundary\r\nContent-Disposition: form-data; name="entrega"\r\nContent-Type: application/json\r\n\r\n${jsonEncode(body)}\r\n',
         ),
       );
-      request.add(
+      payload.add(
         utf8.encode(
           '--$boundary\r\nContent-Disposition: form-data; name="ficha"; filename="$filename"\r\nContent-Type: application/pdf\r\n\r\n',
         ),
       );
-      request.add(pdf);
-      request.add(utf8.encode('\r\n--$boundary--\r\n'));
+      payload.add(pdf);
+      payload.add(utf8.encode('\r\n--$boundary--\r\n'));
+      request.bodyBytes = payload.takeBytes();
     } else if (body != null) {
-      request.headers.contentType = ContentType.json;
-      request.write(jsonEncode(body));
+      request.headers['Content-Type'] = 'application/json; charset=utf-8';
+      request.body = jsonEncode(body);
     }
-    final response = await request.close().timeout(
-      const Duration(seconds: 80),
-      onTimeout: () {
-        request.abort();
-        throw const PortalError(504);
-      },
-    );
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      await response.drain<void>();
-      throw PortalError(response.statusCode);
+    try {
+      final response = await _client.send(request).timeout(
+        const Duration(seconds: 80),
+      );
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        abort.complete();
+        throw PortalError(response.statusCode);
+      }
+      final bytes = BytesBuilder(copy: false);
+      await for (final chunk in response.stream.timeout(const Duration(seconds: 35))) {
+        bytes.add(chunk);
+      }
+      return bytes.takeBytes();
+    } on TimeoutException {
+      abort.complete();
+      throw const PortalError(504);
+    } on http.ClientException {
+      throw const PortalUnavailable();
     }
-    final bytes = BytesBuilder(copy: false);
-    await for (final chunk in response.timeout(const Duration(seconds: 35))) {
-      bytes.add(chunk);
-    }
-    return bytes.takeBytes();
   }
 
   Future<String> login(String cpf, String senha) async {

@@ -1,10 +1,10 @@
 import 'dart:math' show sqrt2;
 
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter/foundation.dart' show kReleaseMode, defaultTargetPlatform, TargetPlatform;
+import 'package:flutter/foundation.dart' show kIsWeb, kReleaseMode, defaultTargetPlatform, TargetPlatform;
 
 import 'api.dart';
+import 'documents.dart';
 import 'history_page.dart';
 import 'notifications_page.dart';
 import 'admin_page.dart';
@@ -15,7 +15,6 @@ const blue = Color(0xff003d6c);
 const orange = Color(0xffe27425);
 const background = Color(0xfff3f7fa);
 const line = Color(0xffdce5ec);
-const documents = MethodChannel('br.com.mar/documentos');
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -24,7 +23,9 @@ void main() {
   );
   final url = configuredUrl.isNotEmpty
       ? configuredUrl
-      : kReleaseMode
+      : kIsWeb
+          ? Uri.base.resolve('/api/').toString()
+          : kReleaseMode
           ? 'https://tst-app-backend.onrender.com/api/'
           : defaultTargetPlatform == TargetPlatform.android
               ? 'http://10.0.2.2:8080/api/'
@@ -479,10 +480,7 @@ class _PortalPageState extends State<PortalPage> {
     try {
       final bytes = await widget.api.ficha(id);
       if (!mounted) return;
-      final saved = await documents.invokeMethod<bool>('savePdf', {
-        'id': id,
-        'bytes': bytes,
-      });
+      final saved = await savePdf(id, bytes);
       if (mounted && saved == true) message('Ficha salva.');
     } on PortalError catch (error) {
       if (!mounted) return;

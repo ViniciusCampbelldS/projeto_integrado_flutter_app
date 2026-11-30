@@ -1,9 +1,10 @@
 import 'employee_management_dialogs.dart';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
+import 'dart:typed_data';
 
 import 'api.dart';
+import 'documents.dart';
 import 'history_page.dart';
 import 'notifications_page.dart';
 import 'compliance_overview.dart';
@@ -929,8 +930,7 @@ class _AdminFormState extends State<AdminForm> {
 
   Future<void> selecionarFicha() async {
     try {
-      final file = await const MethodChannel('br.com.mar/documentos')
-          .invokeMapMethod<String, dynamic>('pickPdf');
+      final file = await pickPdf();
       if (!mounted || file == null) return;
       final bytes = file['bytes'];
       if (bytes is! Uint8List ||
